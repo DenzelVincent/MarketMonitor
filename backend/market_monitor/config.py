@@ -7,6 +7,8 @@ from pathlib import Path
 
 import yaml
 
+from market_monitor.runtime_config import apply_runtime_overrides, load_runtime_config
+
 
 class ConfigError(RuntimeError):
     pass
@@ -28,6 +30,7 @@ class Settings:
     llm_model: str = ""
     llm_timeout_seconds: float = 60.0
     llm_max_retries: int = 2
+    llm_provider: str = ""
 
 
 def _env_float(env_map: Mapping[str, str], key: str, default: float) -> float:
@@ -76,9 +79,7 @@ def load_settings(
         raise ConfigError(f"settings 'storage' section must be a mapping: {settings_file}")
     key_env = str(api.get("key_env", "HITHINK_FINANCE_API_KEY"))
     api_key = str(env_map.get(key_env, "")).strip()
-    if not api_key:
-        raise ConfigError(f"missing API key environment variable: {key_env}")
-    return Settings(
+    settings = Settings(
         api_base_url=str(api.get("base_url", "https://fuyao.aicubes.cn")).rstrip("/"),
         api_key=api_key,
         api_key_env=key_env,
@@ -93,4 +94,10 @@ def load_settings(
         llm_model=str(env_map.get("LLM_MODEL", "")).strip(),
         llm_timeout_seconds=_env_float(env_map, "LLM_TIMEOUT_SECONDS", 60.0),
         llm_max_retries=_env_int(env_map, "LLM_MAX_RETRIES", 2),
+        llm_provider=str(env_map.get("LLM_PROVIDER", "")).strip(),
     )
+    runtime = load_runtime_config(settings.db_path)
+    settings = apply_runtime_overrides(settings, runtime)
+    if not settings.api_key:
+        raise ConfigError(f"missing API key environment variable: {key_env}")
+    return settings

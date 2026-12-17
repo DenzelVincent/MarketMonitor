@@ -11,7 +11,8 @@ from typing import Any, Callable
 import duckdb
 from fastapi import Depends, HTTPException, Request
 
-from market_monitor.config import Settings
+from market_monitor.config import ConfigError, Settings, load_settings
+from market_monitor.runtime_config import apply_runtime_overrides, load_runtime_config
 from market_monitor.store.schema import init_db
 from market_monitor.strategies.store import StrategyFileStore
 
@@ -64,6 +65,59 @@ def resolve_strategies_dir(db_path: Path, settings: Settings | None = None) -> P
     if env_value:
         return Path(env_value)
     return db_path.parent / "strategies"
+
+
+def _env_float(key: str, default: float) -> float:
+    raw = os.environ.get(key)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+def _env_int(key: str, default: int) -> int:
+    raw = os.environ.get(key)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+def _fallback_settings(db_path: Path, strategies_dir: Path) -> Settings:
+    return Settings(
+        api_base_url=os.environ.get(
+            "MARKET_MONITOR_API_BASE_URL", "https://fuyao.aicubes.cn"
+        ).rstrip("/"),
+        api_key=os.environ.get("HITHINK_FINANCE_API_KEY", "").strip(),
+        api_key_env="HITHINK_FINANCE_API_KEY",
+        db_path=Path(db_path),
+        strategies_dir=Path(strategies_dir),
+        timezone=os.environ.get("TZ") or "Asia/Shanghai",
+        request_timeout_seconds=20.0,
+        request_interval_seconds=0.2,
+        max_retries=3,
+        llm_base_url=os.environ.get("LLM_API_BASE", "").strip(),
+        llm_api_key=os.environ.get("LLM_API_KEY", "").strip(),
+        llm_model=os.environ.get("LLM_MODEL", "").strip(),
+        llm_timeout_seconds=_env_float("LLM_TIMEOUT_SECONDS", 60.0),
+        llm_max_retries=_env_int("LLM_MAX_RETRIES", 2),
+        llm_provider=os.environ.get("LLM_PROVIDER", "").strip(),
+    )
+
+
+def resolve_effective_settings(context: ApiContext) -> Settings:
+    base = context.settings
+    if base is None:
+        try:
+            base = load_settings()
+        except ConfigError:
+            base = _fallback_settings(context.db_path, context.strategies_dir)
+    runtime = load_runtime_config(context.db_path)
+    return apply_runtime_overrides(base, runtime)
 
 
 def serialize_value(value: Any) -> Any:

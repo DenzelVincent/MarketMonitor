@@ -13,6 +13,7 @@ from market_monitor.api.deps import (
     get_conn,
     parse_json_field,
     parse_trade_date,
+    resolve_effective_settings,
     serialize_row,
 )
 from market_monitor.strategies.runner import run_strategy
@@ -63,6 +64,23 @@ def _close_quietly(client: Any) -> None:
     close = getattr(client, "close", None)
     if callable(close):
         close()
+
+
+def _llm_configured(context: ApiContext) -> None:
+    if context.llm_client_factory is not None:
+        return
+    effective = resolve_effective_settings(context)
+    if not (effective.llm_base_url and effective.llm_model):
+        raise HTTPException(status_code=503, detail="LLM 未配置")
+
+
+def _build_llm_client(context: ApiContext) -> Any:
+    if context.llm_client_factory is not None:
+        return context.llm_client_factory()
+    from market_monitor.llm.client import OpenAiCompatClient
+
+    effective = resolve_effective_settings(context)
+    return OpenAiCompatClient(effective)
 
 
 @router.get("")
@@ -117,12 +135,11 @@ def chat_route(
     conn=Depends(get_conn),
 ) -> dict[str, Any]:
     _require_strategy(conn, strategy_id)
-    if context.llm_client_factory is None:
-        raise HTTPException(status_code=503, detail="LLM 未配置")
+    _llm_configured(context)
     if not isinstance(payload.message, str) or not payload.message.strip():
         raise HTTPException(status_code=400, detail="消息不能为空")
     store = context.make_store()
-    client = context.llm_client_factory()
+    client = _build_llm_client(context)
     try:
         return send_chat_message(conn, store, client, strategy_id, payload.message)
     except StrategyNotFound as exc:
@@ -160,12 +177,11 @@ def run_route(
     conn=Depends(get_conn),
 ) -> dict[str, Any]:
     _require_strategy(conn, strategy_id)
-    if context.llm_client_factory is None:
-        raise HTTPException(status_code=503, detail="LLM 未配置")
+    _llm_configured(context)
     raw_date = payload.trade_date if payload is not None else None
     day = parse_trade_date(raw_date) or date.today()
     store = context.make_store()
-    client = context.llm_client_factory()
+    client = _build_llm_client(context)
     try:
         return run_strategy(conn, store, client, strategy_id, day, trigger="manual")
     except ValueError as exc:

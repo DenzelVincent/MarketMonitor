@@ -8,6 +8,7 @@
         <RouterLink to="/strategies" class="nav-link">策略管理</RouterLink>
         <RouterLink to="/candidates" class="nav-link">候选与报告</RouterLink>
         <RouterLink to="/tracking" class="nav-link">胜率统计</RouterLink>
+        <RouterLink to="/settings" class="nav-link">配置</RouterLink>
       </nav>
     </header>
     <main class="main">

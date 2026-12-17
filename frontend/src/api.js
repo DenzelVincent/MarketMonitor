@@ -68,6 +68,12 @@ export const api = {
   health() {
     return request('/health')
   },
+  settings() {
+    return request('/settings')
+  },
+  updateSettings(payload) {
+    return request('/settings', { method: 'PUT', body: payload })
+  },
   marketState(tradeDate) {
     return request('/market/state', { params: { trade_date: tradeDate } })
   },

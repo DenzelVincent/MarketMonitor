@@ -11,9 +11,11 @@ from fastapi.staticfiles import StaticFiles
 from market_monitor.api.deps import (
     ApiContext,
     resolve_db_path,
+    resolve_effective_settings,
     resolve_strategies_dir,
 )
 from market_monitor.api.routes_data import router as data_router
+from market_monitor.api.routes_settings import router as settings_router
 from market_monitor.api.routes_strategies import router as strategies_router
 from market_monitor.config import ConfigError, Settings, load_settings
 from market_monitor.store.schema import init_db
@@ -93,35 +95,37 @@ def create_app(
         started = False
         if start_scheduler:
             if active_scheduler is None:
-                active_settings = settings
-                if active_settings is None:
-                    try:
-                        active_settings = load_settings()
-                    except ConfigError:
-                        active_settings = _fallback_settings(
-                            resolved_db, resolved_strategies
-                        )
+                active_settings = resolve_effective_settings(context)
 
                 def conn_factory():
                     return init_db(resolved_db)
 
                 store = StrategyFileStore(resolved_strategies)
                 factory = llm_client_factory
-                if (
-                    factory is None
-                    and active_settings.llm_base_url
-                    and active_settings.llm_model
-                ):
+                if factory is None:
                     def default_llm_factory():
                         from market_monitor.llm.client import OpenAiCompatClient
 
-                        return OpenAiCompatClient(active_settings)
+                        effective = resolve_effective_settings(context)
+                        if not (effective.llm_base_url and effective.llm_model):
+                            raise RuntimeError("LLM 未配置")
+                        return OpenAiCompatClient(effective)
 
                     factory = default_llm_factory
+
+                def stock_client_factory(_settings):
+                    from market_monitor.datasource.client import HithinkClient
+
+                    return HithinkClient(resolve_effective_settings(context))
+
                 from market_monitor.jobs.scheduler import build_background_scheduler
 
                 active_scheduler = build_background_scheduler(
-                    conn_factory, active_settings, store, factory
+                    conn_factory,
+                    active_settings,
+                    store,
+                    factory,
+                    stock_client_factory=stock_client_factory,
                 )
             application.state.scheduler = active_scheduler
             active_scheduler.start()
@@ -141,6 +145,7 @@ def create_app(
         return {"status": "ok"}
 
     application.include_router(data_router)
+    application.include_router(settings_router)
     application.include_router(strategies_router)
 
     if resolved_dist is not None and resolved_dist.is_dir():
