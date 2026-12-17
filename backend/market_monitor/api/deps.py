@@ -16,6 +16,7 @@ from market_monitor.store.schema import init_db
 from market_monitor.strategies.store import StrategyFileStore
 
 DEFAULT_DB_PATH = "/data/market.duckdb"
+_INITIALIZED_DB_PATHS: set[str] = set()
 
 
 @dataclass
@@ -38,7 +39,12 @@ def get_api_context(request: Request) -> ApiContext:
 
 
 def get_conn(context: ApiContext = Depends(get_api_context)):
-    conn = init_db(context.db_path)
+    key = str(Path(context.db_path).resolve())
+    if key in _INITIALIZED_DB_PATHS:
+        conn = duckdb.connect(str(context.db_path))
+    else:
+        conn = init_db(context.db_path)
+        _INITIALIZED_DB_PATHS.add(key)
     try:
         yield conn
     finally:

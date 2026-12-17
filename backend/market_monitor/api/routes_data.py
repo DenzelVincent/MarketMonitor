@@ -7,10 +7,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from market_monitor.api.deps import (
-    ApiContext,
     fetch_one,
     fetch_rows,
-    get_api_context,
     get_conn,
     parse_trade_date,
 )
@@ -177,11 +175,8 @@ def list_jobs(
 @router.post("/jobs/backfill-returns")
 def trigger_backfill_returns(
     payload: BackfillRequest | None = Body(default=None),
-    context: ApiContext = Depends(get_api_context),
     conn=Depends(get_conn),
 ) -> dict[str, Any]:
-    if context.settings is None:
-        raise HTTPException(status_code=503, detail="配置未注入")
     day = parse_trade_date(payload.date if payload is not None else None)
     written = backfill_returns(conn, trade_date=day)
     return {

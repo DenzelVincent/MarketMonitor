@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Callable
@@ -19,8 +20,45 @@ from market_monitor.store.schema import init_db
 from market_monitor.strategies.store import StrategyFileStore
 
 
-def _default_frontend_dist() -> Path:
-    return Path(__file__).resolve().parents[3] / "frontend" / "dist"
+def _env_flag(name: str) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return False
+    return raw.strip().lower() in {"1", "true", "yes"}
+
+
+def _scheduler_enabled_from_env() -> bool:
+    return _env_flag("MARKET_MONITOR_ENABLE_SCHEDULER")
+
+
+def _default_frontend_dist() -> Path | None:
+    candidates: list[Path] = []
+    env_value = os.environ.get("MARKET_MONITOR_FRONTEND_DIST")
+    if env_value:
+        candidates.append(Path(env_value))
+    candidates.append(Path("/app/frontend/dist"))
+    candidates.append(Path.cwd() / "frontend" / "dist")
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def _fallback_settings(db_path: Path, strategies_dir: Path) -> Settings:
+    return Settings(
+        api_base_url=os.environ.get("MARKET_MONITOR_API_BASE_URL", "https://fuyao.aicubes.cn"),
+        api_key="",
+        api_key_env="HITHINK_FINANCE_API_KEY",
+        db_path=db_path,
+        strategies_dir=strategies_dir,
+        timezone=os.environ.get("TZ") or "Asia/Shanghai",
+        request_timeout_seconds=20.0,
+        request_interval_seconds=0.2,
+        max_retries=3,
+        llm_base_url=os.environ.get("LLM_API_BASE", "").strip(),
+        llm_api_key=os.environ.get("LLM_API_KEY", "").strip(),
+        llm_model=os.environ.get("LLM_MODEL", "").strip(),
+    )
 
 
 def create_app(
@@ -59,15 +97,21 @@ def create_app(
                 if active_settings is None:
                     try:
                         active_settings = load_settings()
-                    except ConfigError as exc:
-                        raise RuntimeError(f"无法加载配置以启动调度器: {exc}") from exc
+                    except ConfigError:
+                        active_settings = _fallback_settings(
+                            resolved_db, resolved_strategies
+                        )
 
                 def conn_factory():
                     return init_db(resolved_db)
 
                 store = StrategyFileStore(resolved_strategies)
                 factory = llm_client_factory
-                if factory is None:
+                if (
+                    factory is None
+                    and active_settings.llm_base_url
+                    and active_settings.llm_model
+                ):
                     def default_llm_factory():
                         from market_monitor.llm.client import OpenAiCompatClient
 
@@ -99,7 +143,7 @@ def create_app(
     application.include_router(data_router)
     application.include_router(strategies_router)
 
-    if resolved_dist.is_dir():
+    if resolved_dist is not None and resolved_dist.is_dir():
         application.mount(
             "/",
             StaticFiles(directory=str(resolved_dist), html=True),
@@ -108,4 +152,4 @@ def create_app(
     return application
 
 
-app = create_app()
+app = create_app(start_scheduler=_scheduler_enabled_from_env())

@@ -224,18 +224,19 @@ def build_background_scheduler(
         replace_existing=True,
     )
 
-    strategy_job = _make_strategy_job(conn_factory, store, llm_client_factory)
-    registration_conn = conn_factory()
-    try:
-        register_strategy_jobs(
-            scheduler,
-            registration_conn,
-            store,
-            llm_client_factory,
-            job_func=strategy_job,
-        )
-    finally:
-        _close_quietly(registration_conn)
+    if llm_client_factory is not None:
+        strategy_job = _make_strategy_job(conn_factory, store, llm_client_factory)
+        registration_conn = conn_factory()
+        try:
+            register_strategy_jobs(
+                scheduler,
+                registration_conn,
+                store,
+                llm_client_factory,
+                job_func=strategy_job,
+            )
+        finally:
+            _close_quietly(registration_conn)
 
     for poll_time in load_poll_times(config_dir):
         parsed = _parse_hhmm(poll_time)

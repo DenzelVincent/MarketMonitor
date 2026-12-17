@@ -314,3 +314,51 @@ def test_app_lifespan_starts_and_shuts_down_injected_scheduler(tmp_path):
         assert app.state.scheduler is fake
         assert client.get("/api/health").status_code == 200
     assert fake.shutdowns == 1
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("1", True), ("true", True), ("YES", True), ("0", False), ("", False)],
+)
+def test_scheduler_enabled_flag_from_env(monkeypatch, value, expected):
+    from market_monitor.api.app import _scheduler_enabled_from_env
+
+    monkeypatch.setenv("MARKET_MONITOR_ENABLE_SCHEDULER", value)
+    assert _scheduler_enabled_from_env() is expected
+
+
+def test_scheduler_enabled_flag_defaults_false(monkeypatch):
+    from market_monitor.api.app import _scheduler_enabled_from_env
+
+    monkeypatch.delenv("MARKET_MONITOR_ENABLE_SCHEDULER", raising=False)
+    assert _scheduler_enabled_from_env() is False
+
+
+def test_create_app_start_scheduler_builds_without_llm_config(tmp_path, monkeypatch):
+    config_dir = tmp_path / "empty-config"
+    config_dir.mkdir()
+    monkeypatch.setenv("MARKET_MONITOR_CONFIG_DIR", str(config_dir))
+    for name in (
+        "HITHINK_FINANCE_API_KEY",
+        "LLM_API_BASE",
+        "LLM_API_KEY",
+        "LLM_MODEL",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    app = create_app(
+        db_path=tmp_path / "market.duckdb",
+        strategies_dir=tmp_path / "strategies",
+        frontend_dist=tmp_path / "no-dist",
+        start_scheduler=True,
+    )
+    with TestClient(app) as client:
+        scheduler = app.state.scheduler
+        assert isinstance(scheduler, BackgroundScheduler)
+        assert scheduler.running is True
+        assert client.get("/api/health").status_code == 200
+        job_ids = {job.id for job in scheduler.get_jobs()}
+        assert "daily_indicators" in job_ids
+        assert "daily_backfill_returns" in job_ids
+        assert not any(job_id.startswith("strategy:") for job_id in job_ids)
+    assert scheduler.running is False

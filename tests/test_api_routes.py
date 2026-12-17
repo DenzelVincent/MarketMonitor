@@ -5,7 +5,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from market_monitor.api.app import create_app
-from market_monitor.config import Settings
 from market_monitor.llm.client import LlmResponse
 from market_monitor.store.repo import replace_rows
 from market_monitor.store.schema import init_db
@@ -134,20 +133,6 @@ def make_client(db_path, strategies_dir, llm_factory=None, settings=None):
         settings=settings,
     )
     return TestClient(app)
-
-
-def make_settings(db_path, strategies_dir):
-    return Settings(
-        api_base_url="https://example.invalid",
-        api_key="",
-        api_key_env="HITHINK_FINANCE_API_KEY",
-        db_path=db_path,
-        strategies_dir=strategies_dir,
-        timezone="Asia/Shanghai",
-        request_timeout_seconds=1.0,
-        request_interval_seconds=0.0,
-        max_retries=0,
-    )
 
 
 def create_and_confirm(client, name="行业共振策略", schedule=None):
@@ -450,16 +435,11 @@ def test_tracking_summary(env):
     assert empty.json()["groups"] == []
 
 
-def test_backfill_returns_job_requires_settings(env):
+def test_backfill_returns_job_runs_without_settings(env):
     db_path, strategies_dir = env
     client = make_client(db_path, strategies_dir)
-    blocked = client.post("/api/jobs/backfill-returns", json={})
-    assert blocked.status_code == 503
-
-    settings = make_settings(db_path, strategies_dir)
-    client2 = make_client(db_path, strategies_dir, settings=settings)
-    response = client2.post("/api/jobs/backfill-returns", json={})
+    response = client.post("/api/jobs/backfill-returns", json={})
     assert response.status_code == 200
     assert response.json()["written"] == 0
-    bad = client2.post("/api/jobs/backfill-returns", json={"date": "bad"})
+    bad = client.post("/api/jobs/backfill-returns", json={"date": "bad"})
     assert bad.status_code == 400
