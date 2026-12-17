@@ -7,3 +7,4 @@ out/
 *.egg-info/
 .venv/
 dist/
+.idea/

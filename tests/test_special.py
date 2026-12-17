@@ -166,3 +166,35 @@ def test_sync_special_skips_malformed_items(tmp_path):
         ("000001.SZ", None), ("002407.SZ", None),
     ]
     conn.close()
+
+
+def test_sync_special_skips_items_missing_primary_key_fields(tmp_path):
+    conn = init_db(tmp_path / "market.duckdb")
+
+    def responder(path, params):
+        if path == "/api/a-share/special-data/dragon-tiger-list":
+            return {"stock_items": [
+                {"thscode": "002407.SZ", "name": "多氟多", "change": 0.05, "range_days": 1},
+                {"thscode": "000001.SZ", "name": "缺周期", "change": 0.05},
+                {"thscode": "000002.SZ", "name": "空周期", "change": 0.05, "range_days": None},
+            ]}
+        if path in (
+            "/api/a-share/special-data/hot-stock-list",
+            "/api/a-share/special-data/skyrocket-list",
+        ):
+            return {"item": [
+                {"thscode": "603822.SH", "name": "嘉澳环保", "rank": 1, "heat": "1941909"},
+                {"thscode": "603986.SH", "name": "缺排名", "heat": "123"},
+                {"thscode": "000001.SZ", "name": "空排名", "rank": None, "heat": "456"},
+            ]}
+        raise AssertionError(path)
+
+    ctx = SyncContext(conn=conn, client=FakeClient(responder), settings=None)
+    day = date(2026, 12, 16)
+    assert sync_dragon_tiger(ctx, day) == 2
+    assert conn.execute("SELECT count(*) FROM dragon_tiger").fetchone()[0] == 2
+    assert conn.execute("SELECT DISTINCT thscode FROM dragon_tiger").fetchall() == [("002407.SZ",)]
+    assert sync_hot_lists(ctx, datetime(2026, 12, 16, 10, 0)) == 4
+    assert conn.execute("SELECT count(*) FROM hot_rank").fetchone()[0] == 4
+    assert conn.execute("SELECT DISTINCT rank FROM hot_rank").fetchall() == [(1,)]
+    conn.close()

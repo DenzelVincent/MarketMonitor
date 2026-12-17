@@ -143,7 +143,7 @@ def sync_dragon_tiger(ctx: SyncContext, trade_date: date) -> int:
         rows = []
         for item in _dict_items(stock_items if isinstance(stock_items, list) else []):
             thscode = item.get("thscode")
-            if not thscode:
+            if not thscode or item.get("range_days") is None:
                 continue
             change = item.get("change")
             try:
@@ -177,7 +177,8 @@ def sync_hot_lists(ctx: SyncContext, captured_at: datetime | str) -> int:
                 captured_ts, source, period, item.get("rank"), item.get("thscode"),
                 item.get("name"), item.get("heat"), item.get("rank_change"),
                 item.get("rank_trend"), raw_json(item),
-            ) for item in _dict_items(extract_items(data)) if item.get("thscode")]
+            ) for item in _dict_items(extract_items(data))
+                if item.get("thscode") and item.get("rank") is not None]
             columns = [
                 "captured_at", "source", "period", "rank", "thscode", "name",
                 "heat", "rank_change", "rank_trend", "raw_json",
