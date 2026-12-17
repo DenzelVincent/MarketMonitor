@@ -34,6 +34,7 @@ class HithinkClient:
         self._settings = settings
         self._sleep = sleep
         self._last_request_at = 0.0
+        self._owns_http = http_client is None
         self._http = http_client or httpx.Client(
             base_url=settings.api_base_url,
             timeout=settings.request_timeout_seconds,
@@ -41,7 +42,8 @@ class HithinkClient:
         )
 
     def close(self) -> None:
-        self._http.close()
+        if self._owns_http:
+            self._http.close()
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         if not self._settings.api_key:
@@ -51,21 +53,47 @@ class HithinkClient:
             self._throttle()
             try:
                 response = self._http.get(path, params=params)
-                response.raise_for_status()
-                payload = response.json()
             except httpx.HTTPError as exc:
                 if attempt < self._settings.max_retries:
                     attempt += 1
-                    self._sleep(min(2 ** attempt * 0.5, 8.0))
+                    self._sleep(self._backoff(attempt))
                     continue
                 raise RuntimeError(f"request failed path={path}: {exc}") from exc
 
+            status = response.status_code
+            if status >= 400:
+                message = f"request failed status={status} path={path}"
+                if status >= 500 and attempt < self._settings.max_retries:
+                    attempt += 1
+                    self._sleep(self._backoff(attempt))
+                    continue
+                raise RuntimeError(message)
+
+            try:
+                payload = response.json()
+            except ValueError as exc:
+                if attempt < self._settings.max_retries:
+                    attempt += 1
+                    self._sleep(self._backoff(attempt))
+                    continue
+                raise RuntimeError(f"request failed path={path}: invalid JSON: {exc}") from exc
+
+            if not isinstance(payload, dict):
+                raise RuntimeError(
+                    f"request failed path={path}: unexpected payload type {type(payload).__name__}"
+                )
+
             code = payload.get("code")
-            if code == 0:
+            try:
+                code_int = int(code)
+            except (TypeError, ValueError):
+                code_int = -1
+
+            if code_int == 0:
                 return payload.get("data")
 
             err = ApiError(
-                code=int(code) if code is not None else -1,
+                code=code_int,
                 message=str(payload.get("message", "")),
                 request_id=payload.get("request_id"),
                 path=path,
@@ -73,9 +101,12 @@ class HithinkClient:
             logger.warning("api error path=%s code=%s request_id=%s", path, err.code, err.request_id)
             if is_retryable_code(err.code) and attempt < self._settings.max_retries:
                 attempt += 1
-                self._sleep(min(2 ** attempt * 0.5, 8.0))
+                self._sleep(self._backoff(attempt))
                 continue
             raise err
+
+    def _backoff(self, attempt: int) -> float:
+        return min(2 ** attempt * 0.5, 8.0)
 
     def _throttle(self) -> None:
         now = time.monotonic()
