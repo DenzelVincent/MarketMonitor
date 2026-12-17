@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
 
 import yaml
 
@@ -33,9 +33,22 @@ def load_settings(
         config_dir = Path(os.environ.get("MARKET_MONITOR_CONFIG_DIR", "config"))
     env_map = os.environ if env is None else env
     settings_file = Path(config_dir) / "settings.yaml"
-    raw = yaml.safe_load(settings_file.read_text(encoding="utf-8")) or {}
-    api = raw.get("api", {})
-    storage = raw.get("storage", {})
+    try:
+        text = settings_file.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ConfigError(f"cannot read settings file: {settings_file}") from exc
+    try:
+        raw = yaml.safe_load(text) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"invalid YAML in settings file: {settings_file}") from exc
+    if not isinstance(raw, Mapping):
+        raise ConfigError(f"settings file root must be a mapping: {settings_file}")
+    api = raw.get("api") or {}
+    storage = raw.get("storage") or {}
+    if not isinstance(api, Mapping):
+        raise ConfigError(f"settings 'api' section must be a mapping: {settings_file}")
+    if not isinstance(storage, Mapping):
+        raise ConfigError(f"settings 'storage' section must be a mapping: {settings_file}")
     key_env = str(api.get("key_env", "HITHINK_FINANCE_API_KEY"))
     api_key = str(env_map.get(key_env, "")).strip()
     if not api_key:

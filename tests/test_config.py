@@ -37,3 +37,34 @@ def test_load_settings_missing_key_raises(tmp_path):
     cfg = write_settings(tmp_path)
     with pytest.raises(ConfigError):
         load_settings(cfg, env={})
+
+
+def test_load_settings_strips_trailing_slash_from_base_url(tmp_path):
+    (tmp_path / "settings.yaml").write_text(
+        "api:\n"
+        "  base_url: 'https://example.test/'\n"
+        "  key_env: 'TEST_API_KEY'\n"
+        "storage:\n"
+        "  db_path: '/tmp/market.duckdb'\n"
+        "  strategies_dir: '/tmp/strategies'\n",
+        encoding="utf-8",
+    )
+    settings = load_settings(tmp_path, env={"TEST_API_KEY": "secret"})
+    assert settings.api_base_url == "https://example.test"
+
+
+def test_load_settings_missing_settings_file_raises(tmp_path):
+    with pytest.raises(ConfigError):
+        load_settings(tmp_path, env={"TEST_API_KEY": "secret"})
+
+
+def test_load_settings_null_api_section_raises_missing_key(tmp_path):
+    (tmp_path / "settings.yaml").write_text(
+        "api:\n"
+        "storage:\n"
+        "  db_path: '/tmp/market.duckdb'\n"
+        "  strategies_dir: '/tmp/strategies'\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError):
+        load_settings(tmp_path, env={})
