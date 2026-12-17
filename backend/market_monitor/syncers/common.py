@@ -17,7 +17,15 @@ def ms_to_date(ms: int | float) -> date:
     return datetime.fromtimestamp(float(ms) / 1000, tz=CN_TZ).date()
 
 
+EPOCH_MS_MIN = 946684800000  # 2000-01-01
+EPOCH_MS_MAX = 4102444800000  # 2100-01-01
+EPOCH_S_MIN = 946684800
+EPOCH_S_MAX = 4102444800
+
+
 def parse_date(value: Any) -> date | None:
+    if isinstance(value, bool):
+        return None
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
@@ -25,7 +33,11 @@ def parse_date(value: Any) -> date | None:
     if isinstance(value, date):
         return value
     if isinstance(value, (int, float)):
-        return ms_to_date(value)
+        if EPOCH_MS_MIN <= value <= EPOCH_MS_MAX:
+            return ms_to_date(value)
+        if EPOCH_S_MIN <= value <= EPOCH_S_MAX:
+            return ms_to_date(value * 1000)
+        return None
     text = str(value).strip()
     if not text:
         return None

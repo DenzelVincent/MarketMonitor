@@ -21,6 +21,18 @@ def classify_board(thscode: str) -> str:
     return "other"
 
 
+def _as_bool(value: object) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "y")
+    return False
+
+
 def sync_instruments(ctx: SyncContext) -> int:
     data = ctx.client.get("/api/meta/tickers/list")
     rows = []
@@ -37,7 +49,7 @@ def sync_instruments(ctx: SyncContext) -> int:
             item.get("name"),
             exchange,
             classify_board(thscode),
-            bool(item.get("is_st", False)),
+            _as_bool(item.get("is_st", False)),
             parse_date(item.get("listing_date") or item.get("list_date")),
         ))
     return replace_rows(ctx.conn, "instruments", [

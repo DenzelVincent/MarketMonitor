@@ -22,6 +22,8 @@ def test_common_helpers():
     assert parse_date("2026-12-16") == day
     assert parse_date("20261216") == day
     assert parse_date(date_to_ms(day)) == day
+    assert parse_date(True) is None
+    assert parse_date(20261216) is None
     assert parse_date("") is None
     assert extract_items({"item": [1]}) == [1]
     assert extract_items(None) == []
@@ -54,4 +56,20 @@ def test_sync_instruments_and_calendar(tmp_path):
     assert sync_trade_calendar(ctx, date(2026, 12, 15), date(2026, 12, 16)) == 2
     assert select_stock_universe(conn) == ["300750.SZ", "600519.SH"]
     assert conn.execute("SELECT count(*) FROM trade_calendar").fetchone()[0] == 2
+    conn.close()
+
+
+def test_select_stock_universe_handles_is_st_values(tmp_path):
+    conn = init_db(tmp_path / "market.duckdb")
+    client = FakeClient({
+        "/api/meta/tickers/list": {"item": [
+            {"thscode": "600519.SH", "name": "贵州茅台", "is_st": "0"},
+            {"thscode": "000001.SZ", "name": "平安银行", "is_st": True},
+            {"thscode": "300750.SZ", "name": "宁德时代", "is_st": "1"},
+        ]},
+    })
+    ctx = SyncContext(conn=conn, client=client, settings=None)
+
+    assert sync_instruments(ctx) == 3
+    assert select_stock_universe(conn) == ["600519.SH"]
     conn.close()
