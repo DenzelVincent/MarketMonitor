@@ -177,6 +177,15 @@ DDL_STATEMENTS = [
         excess_return_pct DOUBLE, computed_at TIMESTAMP,
         PRIMARY KEY (candidate_id, horizon_days)
     )""",
+    """CREATE TABLE IF NOT EXISTS alerts_log (
+        alert_id VARCHAR PRIMARY KEY, created_at TIMESTAMP, alert_type VARCHAR,
+        strategy_id VARCHAR, trade_date DATE, content VARCHAR, dedupe_key VARCHAR,
+        data_json VARCHAR
+    )""",
+    """CREATE TABLE IF NOT EXISTS intraday_state (
+        trade_date DATE, poll_time TIMESTAMP, state_json VARCHAR,
+        PRIMARY KEY (trade_date, poll_time)
+    )""",
 ]
 
 
