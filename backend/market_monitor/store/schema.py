@@ -93,6 +93,56 @@ DDL_STATEMENTS = [
         trade_date DATE, thscode VARCHAR, name VARCHAR, rank INTEGER,
         PRIMARY KEY (trade_date, thscode)
     )""",
+    """CREATE TABLE IF NOT EXISTS etf_mapping (
+        etf_code VARCHAR PRIMARY KEY, index_code VARCHAR, name VARCHAR
+    )""",
+    """CREATE TABLE IF NOT EXISTS event_items (
+        event_id VARCHAR PRIMARY KEY, trade_date DATE, event_time TIMESTAMP,
+        source VARCHAR, event_type VARCHAR, thscode VARCHAR, title VARCHAR,
+        content VARCHAR, raw_json VARCHAR
+    )""",
+    """CREATE TABLE IF NOT EXISTS stock_metrics_daily (
+        trade_date DATE, thscode VARCHAR, name VARCHAR, close DOUBLE,
+        pct_chg DOUBLE, ret_5d DOUBLE, ret_20d DOUBLE, ret_60d DOUBLE,
+        ma20 DOUBLE, ma60 DOUBLE, above_ma20 BOOLEAN, above_ma60 BOOLEAN,
+        avg_turnover_20d DOUBLE, vol_multiple_5d DOUBLE, vol_multiple_20d DOUBLE,
+        is_st BOOLEAN, board VARCHAR,
+        PRIMARY KEY (trade_date, thscode)
+    )""",
+    """CREATE TABLE IF NOT EXISTS sector_metrics_daily (
+        trade_date DATE, sector_code VARCHAR, sector_type VARCHAR, name VARCHAR,
+        close DOUBLE, pct_chg DOUBLE, ret_5d DOUBLE, ret_20d DOUBLE, ret_60d DOUBLE,
+        rel_strength_20d DOUBLE, up_ratio DOUBLE, above_ma20_ratio DOUBLE,
+        divergence DOUBLE, amount_share DOUBLE, vol_multiple_5d DOUBLE,
+        vol_multiple_20d DOUBLE, dt_net_value DOUBLE, dt_org_net_value DOUBLE,
+        dt_hot_money_net_value DOUBLE, dt_stock_count INTEGER,
+        hot_rank_count INTEGER, hot_rank_change_sum INTEGER, event_count INTEGER,
+        rank_20d INTEGER, rank_change_5d INTEGER, raw_json VARCHAR,
+        PRIMARY KEY (trade_date, sector_code)
+    )""",
+    """CREATE TABLE IF NOT EXISTS etf_metrics_daily (
+        trade_date DATE, thscode VARCHAR, name VARCHAR, index_code VARCHAR,
+        close DOUBLE, pct_chg DOUBLE, ret_5d DOUBLE, ret_20d DOUBLE,
+        rel_strength_20d DOUBLE, vol_multiple_5d DOUBLE, vol_multiple_20d DOUBLE,
+        turnover DOUBLE,
+        PRIMARY KEY (trade_date, thscode)
+    )""",
+    """CREATE TABLE IF NOT EXISTS leader_pool (
+        trade_date DATE, sector_code VARCHAR, thscode VARCHAR, name VARCHAR,
+        rank INTEGER, avg_turnover_20d DOUBLE, ret_20d DOUBLE,
+        PRIMARY KEY (trade_date, sector_code, thscode)
+    )""",
+    """CREATE TABLE IF NOT EXISTS market_state_daily (
+        trade_date DATE PRIMARY KEY, style_label VARCHAR,
+        hs300_above_ma20 BOOLEAN, hs300_above_ma60 BOOLEAN,
+        hs300_vol_20d DOUBLE, small_large_ratio_20d DOUBLE,
+        growth_value_ratio_20d DOUBLE, total_turnover DOUBLE,
+        turnover_percentile_60d DOUBLE, limit_up_count INTEGER,
+        limit_down_count INTEGER, limit_break_count INTEGER, seal_rate DOUBLE,
+        max_board_height INTEGER, promotion_rate DOUBLE, up_ratio DOUBLE,
+        median_pct_chg DOUBLE, sentiment_score DOUBLE, sentiment_label VARCHAR,
+        raw_json VARCHAR
+    )""",
 ]
 
 

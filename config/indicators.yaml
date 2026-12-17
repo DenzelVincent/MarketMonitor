@@ -1,1 +1,11 @@
-# 指标参数在阶段二补充
+windows:
+  return_days: [1, 5, 20, 60]
+  ma_days: [20, 60]
+  volume_days: [5, 20]
+benchmark_index: "000300.SH"
+broad_indices: ["000001.SH", "000300.SH", "000905.SH", "000852.SH", "399006.SZ"]
+small_index: "000852.SH"
+large_index: "000300.SH"
+growth_index: "399006.SZ"
+value_index: "000300.SH"
+leaders_per_sector: 3
