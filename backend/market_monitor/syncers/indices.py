@@ -4,7 +4,7 @@ from datetime import date
 
 from market_monitor.datasource.sync import SyncContext
 from market_monitor.store.repo import replace_rows
-from market_monitor.syncers.common import date_to_ms, extract_items, ms_to_date, raw_json
+from market_monitor.syncers.common import extract_items, raw_json, sync_batch_bars
 
 INDEX_BAR_COLUMNS = ["thscode", "trade_date", "open", "high", "low", "close", "volume", "turnover"]
 
@@ -44,36 +44,12 @@ def sync_index_constituents(ctx: SyncContext, index_code: str, effective_date: d
 
 
 def sync_index_bars(ctx: SyncContext, index_codes: list[str], start_date: date, end_date: date) -> int:
-    total = 0
-    unique = sorted(set(index_codes))
-    for start in range(0, len(unique), 10):
-        chunk = unique[start:start + 10]
-        data = ctx.client.get("/api/a-share-index/prices/historical-batch", params={
-            "thscodes": ",".join(chunk),
-            "interval": "1d",
-            "start": date_to_ms(start_date),
-            "end": date_to_ms(end_date),
-        })
-        for group in extract_items(data):
-            if not isinstance(group, dict):
-                continue
-            thscode = group.get("thscode")
-            if not thscode:
-                continue
-            rows = []
-            for bar in group.get("item", []):
-                date_ms = bar.get("date_ms")
-                if date_ms is None:
-                    continue
-                rows.append((
-                    thscode,
-                    ms_to_date(date_ms),
-                    bar.get("open_price"),
-                    bar.get("high_price"),
-                    bar.get("low_price"),
-                    bar.get("close_price"),
-                    bar.get("volume"),
-                    bar.get("turnover"),
-                ))
-            total += replace_rows(ctx.conn, "index_bars", INDEX_BAR_COLUMNS, rows)
-    return total
+    return sync_batch_bars(
+        ctx,
+        "/api/a-share-index/prices/historical-batch",
+        "index_bars",
+        INDEX_BAR_COLUMNS,
+        index_codes,
+        start_date,
+        end_date,
+    )

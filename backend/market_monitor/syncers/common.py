@@ -5,6 +5,9 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from market_monitor.datasource.sync import SyncContext
+from market_monitor.store.repo import replace_rows
+
 CN_TZ = ZoneInfo("Asia/Shanghai")
 
 
@@ -60,3 +63,66 @@ def extract_items(data: Any) -> list[dict[str, Any]]:
 
 def raw_json(item: Any) -> str:
     return json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+
+
+def normalize_poll_time(poll_time: datetime | str) -> str:
+    if isinstance(poll_time, datetime):
+        if poll_time.tzinfo is not None:
+            poll_time = poll_time.astimezone(CN_TZ).replace(tzinfo=None)
+        return poll_time.isoformat(sep=" ")
+    return str(poll_time)
+
+
+def sync_batch_bars(
+    ctx: SyncContext,
+    path: str,
+    table: str,
+    columns: list[str],
+    thscodes: list[str],
+    start_date: date,
+    end_date: date,
+    extra_params: dict[str, Any] | None = None,
+    extra_values: tuple[Any, ...] = (),
+    batch_size: int = 10,
+) -> int:
+    total = 0
+    unique = sorted(set(thscodes))
+    for start in range(0, len(unique), batch_size):
+        chunk = unique[start:start + batch_size]
+        params: dict[str, Any] = {
+            "thscodes": ",".join(chunk),
+            "interval": "1d",
+            "start": date_to_ms(start_date),
+            "end": date_to_ms(end_date),
+        }
+        if extra_params:
+            params.update(extra_params)
+        data = ctx.client.get(path, params=params)
+        for group in extract_items(data):
+            if not isinstance(group, dict):
+                continue
+            thscode = group.get("thscode")
+            if not thscode:
+                continue
+            items = group.get("item")
+            if not isinstance(items, list):
+                continue
+            rows = []
+            for bar in items:
+                if not isinstance(bar, dict):
+                    continue
+                date_ms = bar.get("date_ms")
+                if date_ms is None:
+                    continue
+                rows.append((
+                    thscode,
+                    ms_to_date(date_ms),
+                    bar.get("open_price"),
+                    bar.get("high_price"),
+                    bar.get("low_price"),
+                    bar.get("close_price"),
+                    bar.get("volume"),
+                    bar.get("turnover"),
+                ) + tuple(extra_values))
+            total += replace_rows(ctx.conn, table, columns, rows)
+    return total
