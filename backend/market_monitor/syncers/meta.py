@@ -33,10 +33,27 @@ def _as_bool(value: object) -> bool:
     return False
 
 
+INSTRUMENT_PAGE_LIMIT = 1000
+
+
 def sync_instruments(ctx: SyncContext) -> int:
-    data = ctx.client.get("/api/meta/tickers/list")
+    items = []
+    offset = 0
+    while True:
+        data = ctx.client.get("/api/meta/tickers/list", params={
+            "asset_type": "a-share",
+            "limit": INSTRUMENT_PAGE_LIMIT,
+            "offset": offset,
+        })
+        batch = extract_items(data)
+        items.extend(batch)
+        if len(batch) < INSTRUMENT_PAGE_LIMIT:
+            break
+        offset += len(batch)
     rows = []
-    for item in extract_items(data):
+    for item in items:
+        if not isinstance(item, dict):
+            continue
         thscode = item.get("thscode") or item.get("code")
         if not thscode:
             continue
@@ -59,8 +76,8 @@ def sync_instruments(ctx: SyncContext) -> int:
 
 def sync_trade_calendar(ctx: SyncContext, start_date: date, end_date: date) -> int:
     data = ctx.client.get("/api/a-share/calendar/trading-days", params={
-        "start_date": start_date.isoformat(),
-        "end_date": end_date.isoformat(),
+        "start_date": start_date.strftime("%Y%m%d"),
+        "end_date": end_date.strftime("%Y%m%d"),
     })
     rows = []
     for item in extract_items(data):

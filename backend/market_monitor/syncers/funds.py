@@ -17,24 +17,32 @@ ETF_SNAPSHOT_COLUMNS = [
 ETF_BAR_COLUMNS = ["thscode", "trade_date", "open", "high", "low", "close", "volume", "turnover"]
 
 
+SNAPSHOT_CHUNK_SIZE = 100
+
+
 def sync_etf_snapshot(ctx: SyncContext, thscodes: list[str], poll_time: datetime | str) -> int:
     if not thscodes:
         return 0
     poll_ts = normalize_poll_time(poll_time)
-    data = ctx.client.get("/api/fund/market/snapshot", params={
-        "thscodes": ",".join(sorted(set(thscodes))),
-    })
-    rows = [(
-        poll_ts,
-        item.get("thscode"),
-        item.get("name"),
-        item.get("last_price"),
-        item.get("price_change_ratio_pct"),
-        item.get("volume"),
-        item.get("turnover"),
-        raw_json(item),
-    ) for item in extract_items(data) if isinstance(item, dict) and item.get("thscode")]
-    return replace_rows(ctx.conn, "etf_snapshots", ETF_SNAPSHOT_COLUMNS, rows)
+    unique = sorted(set(thscodes))
+    total = 0
+    for start in range(0, len(unique), SNAPSHOT_CHUNK_SIZE):
+        chunk = unique[start:start + SNAPSHOT_CHUNK_SIZE]
+        data = ctx.client.get("/api/fund/market/snapshot", params={
+            "thscode": ",".join(chunk),
+        })
+        rows = [(
+            poll_ts,
+            item.get("thscode"),
+            item.get("name"),
+            item.get("last_price"),
+            item.get("price_change_ratio_pct"),
+            item.get("volume"),
+            item.get("turnover"),
+            raw_json(item),
+        ) for item in extract_items(data) if isinstance(item, dict) and item.get("thscode")]
+        total += replace_rows(ctx.conn, "etf_snapshots", ETF_SNAPSHOT_COLUMNS, rows)
+    return total
 
 
 def sync_etf_bars(ctx: SyncContext, thscodes: list[str], start_date: date, end_date: date) -> int:

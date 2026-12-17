@@ -9,23 +9,29 @@ from market_monitor.syncers.common import extract_items, raw_json, sync_batch_ba
 INDEX_BAR_COLUMNS = ["thscode", "trade_date", "open", "high", "low", "close", "volume", "turnover"]
 
 
-def sync_index_catalog(ctx: SyncContext, index_type: str | None = None) -> int:
-    params = {"index_type": index_type} if index_type else None
-    data = ctx.client.get("/api/a-share-index/catalog/ths-index-list", params=params)
-    rows = []
-    for item in extract_items(data):
-        if not isinstance(item, dict):
-            continue
-        code = item.get("thscode") or item.get("index_code") or item.get("code")
-        if not code:
-            continue
-        rows.append((
-            str(code),
-            item.get("name"),
-            item.get("index_type") or item.get("type"),
-            raw_json(item),
-        ))
-    return replace_rows(ctx.conn, "sector_catalog", ["index_code", "name", "index_type", "raw_json"], rows)
+INDEX_TAG_TYPE_MAP = {"industry": "industry", "cn_concept": "concept"}
+
+
+def sync_index_catalog(ctx: SyncContext, tags: tuple[str, ...] = ("industry", "cn_concept")) -> int:
+    total = 0
+    for tag in tags:
+        data = ctx.client.get("/api/a-share-index/catalog/ths-index-list", params={"tag": tag})
+        index_type = INDEX_TAG_TYPE_MAP.get(tag, tag)
+        rows = []
+        for item in extract_items(data):
+            if not isinstance(item, dict):
+                continue
+            code = item.get("thscode") or item.get("index_code") or item.get("code")
+            if not code:
+                continue
+            rows.append((
+                str(code),
+                item.get("name"),
+                index_type,
+                raw_json(item),
+            ))
+        total += replace_rows(ctx.conn, "sector_catalog", ["index_code", "name", "index_type", "raw_json"], rows)
+    return total
 
 
 def sync_index_constituents(ctx: SyncContext, index_code: str, effective_date: date) -> int:

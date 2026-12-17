@@ -13,7 +13,10 @@ class FakeClient:
 
     def get(self, path, params=None):
         self.calls.append((path, params))
-        return self.responses[path]
+        response = self.responses[path]
+        if callable(response):
+            return response(params)
+        return response
 
 
 def test_common_helpers():
@@ -54,8 +57,41 @@ def test_sync_instruments_and_calendar(tmp_path):
 
     assert sync_instruments(ctx) == 3
     assert sync_trade_calendar(ctx, date(2026, 12, 15), date(2026, 12, 16)) == 2
+    ticker_calls = [params for path, params in client.calls if path == "/api/meta/tickers/list"]
+    assert ticker_calls == [{"asset_type": "a-share", "limit": 1000, "offset": 0}]
+    calendar_calls = [params for path, params in client.calls if path == "/api/a-share/calendar/trading-days"]
+    assert calendar_calls == [{"start_date": "20261215", "end_date": "20261216"}]
     assert select_stock_universe(conn) == ["300750.SZ", "600519.SH"]
     assert conn.execute("SELECT count(*) FROM trade_calendar").fetchone()[0] == 2
+    conn.close()
+
+
+def test_sync_instruments_paginates_until_short_page(tmp_path):
+    conn = init_db(tmp_path / "market.duckdb")
+    first_page = [
+        {"thscode": f"600{i:03d}.SH", "ticker": f"600{i:03d}", "name": f"股票{i}", "exchange": "SH"}
+        for i in range(1000)
+    ]
+    second_page = [
+        {"thscode": "300750.SZ", "ticker": "300750", "name": "宁德时代", "exchange": "SZ"},
+    ]
+
+    def responder(params):
+        if params["offset"] == 0:
+            return {"item": first_page}
+        if params["offset"] == 1000:
+            return {"item": second_page}
+        raise AssertionError(params)
+
+    client = FakeClient({"/api/meta/tickers/list": responder})
+    ctx = SyncContext(conn=conn, client=client, settings=None)
+
+    assert sync_instruments(ctx) == 1001
+    assert client.calls == [
+        ("/api/meta/tickers/list", {"asset_type": "a-share", "limit": 1000, "offset": 0}),
+        ("/api/meta/tickers/list", {"asset_type": "a-share", "limit": 1000, "offset": 1000}),
+    ]
+    assert conn.execute("SELECT count(*) FROM instruments").fetchone()[0] == 1001
     conn.close()
 
 
