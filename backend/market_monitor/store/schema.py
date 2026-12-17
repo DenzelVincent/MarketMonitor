@@ -168,6 +168,15 @@ DDL_STATEMENTS = [
         prompt_tokens INTEGER, completion_tokens INTEGER, latency_ms INTEGER,
         status VARCHAR, request_id VARCHAR, created_at TIMESTAMP
     )""",
+    """CREATE TABLE IF NOT EXISTS strategy_returns (
+        candidate_id VARCHAR, horizon_days INTEGER, strategy_id VARCHAR,
+        strategy_version INTEGER, trade_date DATE, target_type VARCHAR, code VARCHAR,
+        grade VARCHAR, filled BOOLEAN, unfilled_reason VARCHAR,
+        entry_date DATE, entry_price DOUBLE, exit_date DATE, exit_price DOUBLE,
+        return_pct DOUBLE, benchmark_code VARCHAR, benchmark_return_pct DOUBLE,
+        excess_return_pct DOUBLE, computed_at TIMESTAMP,
+        PRIMARY KEY (candidate_id, horizon_days)
+    )""",
 ]
 
 
