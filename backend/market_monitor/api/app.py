@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from market_monitor.api.deps import (
     ApiContext,
@@ -16,6 +17,10 @@ from market_monitor.api.routes_strategies import router as strategies_router
 from market_monitor.config import ConfigError, Settings, load_settings
 from market_monitor.store.schema import init_db
 from market_monitor.strategies.store import StrategyFileStore
+
+
+def _default_frontend_dist() -> Path:
+    return Path(__file__).resolve().parents[3] / "frontend" / "dist"
 
 
 def create_app(
@@ -33,7 +38,9 @@ def create_app(
         if strategies_dir is not None
         else resolve_strategies_dir(resolved_db, settings)
     )
-    resolved_dist = Path(frontend_dist) if frontend_dist is not None else None
+    resolved_dist = (
+        Path(frontend_dist) if frontend_dist is not None else _default_frontend_dist()
+    )
     context = ApiContext(
         db_path=resolved_db,
         strategies_dir=resolved_strategies,
@@ -91,6 +98,13 @@ def create_app(
 
     application.include_router(data_router)
     application.include_router(strategies_router)
+
+    if resolved_dist.is_dir():
+        application.mount(
+            "/",
+            StaticFiles(directory=str(resolved_dist), html=True),
+            name="frontend",
+        )
     return application
 
 
