@@ -15,7 +15,7 @@ from market_monitor.config import ConfigError, load_settings
 from market_monitor.datasource.client import HithinkClient
 from market_monitor.datasource.sync import SyncContext, run_job
 from market_monitor.store.schema import init_db
-from market_monitor.syncers import funds, indices, meta, prices, special
+from market_monitor.syncers import funds, indices, meta, news, prices, special
 from market_monitor.validation import build_validation_report
 
 
@@ -99,6 +99,7 @@ def main() -> int:
             ("sync_limit_break_pool", lambda c: special.sync_limit_break_pool(c, day)),
             ("sync_limit_up_ladder", lambda c: special.sync_limit_up_ladder(c)),
             ("sync_dragon_tiger", lambda c: special.sync_dragon_tiger(c, day)),
+            ("sync_news_anomaly", lambda c: news.sync_news_anomaly(c, day, day)),
         ]
         if etf_codes:
             jobs.append(("sync_etf_bars", lambda c: funds.sync_etf_bars(c, etf_codes, start, day)))
@@ -114,10 +115,17 @@ def main() -> int:
                 failed_jobs.append(name)
 
         if not args.skip_hot and day == date.today():
-            ok = run_job(ctx, "sync_hot_lists", day.isoformat(), lambda c: special.sync_hot_lists(c, datetime.now()))
-            print(f"[sync_hot_lists] {'ok' if ok else 'failed'}")
-            if not ok:
-                failed_jobs.append("sync_hot_lists")
+            live_jobs = [
+                ("sync_hot_lists", lambda c: special.sync_hot_lists(c, datetime.now())),
+                ("sync_flash", lambda c: news.sync_flash(c)),
+                ("sync_hot_topics", lambda c: news.sync_hot_topics(c)),
+                ("sync_anomaly_reasons", lambda c: news.sync_anomaly_reasons(c)),
+            ]
+            for name, fn in live_jobs:
+                ok = run_job(ctx, name, day.isoformat(), fn)
+                print(f"[{name}] {'ok' if ok else 'failed'}")
+                if not ok:
+                    failed_jobs.append(name)
 
         report = build_validation_report(conn, day, etf_expected=bool(etf_codes))
         print(json.dumps(report, ensure_ascii=False, indent=2))
