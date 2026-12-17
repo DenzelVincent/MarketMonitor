@@ -30,6 +30,26 @@ class Settings:
     llm_max_retries: int = 2
 
 
+def _env_float(env_map: Mapping[str, str], key: str, default: float) -> float:
+    raw = env_map.get(key)
+    if raw is None or str(raw).strip() == "":
+        return default
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+def _env_int(env_map: Mapping[str, str], key: str, default: int) -> int:
+    raw = env_map.get(key)
+    if raw is None or str(raw).strip() == "":
+        return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return default
+
+
 def load_settings(
     config_dir: Path | None = None,
     env: Mapping[str, str] | None = None,
@@ -71,4 +91,6 @@ def load_settings(
         llm_base_url=str(env_map.get("LLM_API_BASE", "")).strip(),
         llm_api_key=str(env_map.get("LLM_API_KEY", "")).strip(),
         llm_model=str(env_map.get("LLM_MODEL", "")).strip(),
+        llm_timeout_seconds=_env_float(env_map, "LLM_TIMEOUT_SECONDS", 60.0),
+        llm_max_retries=_env_int(env_map, "LLM_MAX_RETRIES", 2),
     )

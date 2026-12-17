@@ -8,7 +8,7 @@ import duckdb
 
 from market_monitor.llm.tools import TOOL_SCHEMAS, execute_tool
 from market_monitor.store.repo import replace_rows
-from market_monitor.strategies.memory import build_context
+from market_monitor.strategies.memory import build_context, maybe_compress
 from market_monitor.strategies.store import StrategyFileStore
 
 STRATEGY_SYSTEM_PROMPT = (
@@ -91,11 +91,6 @@ def send_chat_message(
     if strategy.get("status") not in ("draft", "confirmed"):
         raise ValueError(f"策略状态不允许对话: {strategy.get('status')}")
     context = build_context(store, strategy_id)
-    store.append_session(strategy_id, {
-        "role": "user",
-        "content": user_message,
-        "timestamp": _timestamp(),
-    })
 
     system_content = STRATEGY_SYSTEM_PROMPT
     if context["system_context"]:
@@ -108,6 +103,7 @@ def send_chat_message(
     messages.append({"role": "user", "content": user_message})
 
     tool_records: list[dict] = []
+    pending_entries: list[dict] = []
     reply = ""
     for _ in range(max(0, max_tool_rounds)):
         response = llm_client.chat(messages, tools=TOOL_SCHEMAS)
@@ -142,7 +138,7 @@ def send_chat_message(
                 "name": call.name,
                 "content": json.dumps(result, ensure_ascii=False),
             })
-            store.append_session(strategy_id, {
+            pending_entries.append({
                 "role": "tool_summary",
                 "type": "tool_summary",
                 "tool_call_id": call.id,
@@ -152,7 +148,7 @@ def send_chat_message(
             })
     else:
         hint = "工具调用轮次超限，未能生成最终回复，请调整问题后重试。"
-        store.append_session(strategy_id, {
+        pending_entries.append({
             "role": "system",
             "type": "tool_limit",
             "content": hint,
@@ -161,10 +157,21 @@ def send_chat_message(
         reply = hint
 
     store.append_session(strategy_id, {
+        "role": "user",
+        "content": user_message,
+        "timestamp": _timestamp(),
+    })
+    for entry in pending_entries:
+        store.append_session(strategy_id, entry)
+    store.append_session(strategy_id, {
         "role": "assistant",
         "content": reply,
         "timestamp": _timestamp(),
     })
+    try:
+        maybe_compress(store, strategy_id, llm_client)
+    except Exception:
+        pass
     return {
         "reply": reply,
         "tool_calls": tool_records,
@@ -186,6 +193,9 @@ def confirm_strategy(
         schedule = dict(DEFAULT_SCHEDULE)
     if not isinstance(schedule, dict):
         raise ValueError("调度配置必须是对象")
+    from market_monitor.strategies.scheduler import parse_schedule_time
+
+    parse_schedule_time(schedule)
     version = store.save_strategy_definition(strategy_id, definition, schedule)
     confirmed_at = _now()
     conn.execute(

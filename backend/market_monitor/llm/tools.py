@@ -349,6 +349,9 @@ def execute_tool(conn: duckdb.DuckDBPyConnection, name: str, arguments: dict | s
         raise ValueError("工具参数必须是 dict 或 JSON 字符串")
     if not isinstance(args, dict):
         raise ValueError("工具参数必须是 JSON 对象")
-    result = _HANDLERS[name](conn, **args)
+    try:
+        result = _HANDLERS[name](conn, **args)
+    except TypeError as exc:
+        raise ValueError(f"invalid arguments for {name}: {exc}") from exc
     json.dumps(result, ensure_ascii=False)
     return result

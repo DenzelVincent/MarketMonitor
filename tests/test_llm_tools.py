@@ -179,6 +179,11 @@ def test_invalid_arguments_json_raises(conn):
         execute_tool(conn, "get_market_state", "{bad json")
 
 
+def test_unexpected_argument_raises_value_error(conn):
+    with pytest.raises(ValueError):
+        execute_tool(conn, "get_market_state", '{"bogus":1}')
+
+
 def test_negative_or_zero_limit_is_clamped(conn):
     result = execute_tool(conn, "get_stock_metrics", {"trade_date": TARGET.isoformat(), "limit": 0})
     assert len(result["items"]) == 1

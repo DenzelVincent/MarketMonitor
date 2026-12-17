@@ -361,6 +361,28 @@ def test_run_strategy_requires_confirmed_strategy(conn, store):
     assert fetch(conn, "SELECT * FROM strategy_runs") == []
 
 
+def test_run_strategy_marks_stale_running_and_tool_limit_failed(conn, store):
+    strategy_id = make_strategy(conn, store)
+    replace_rows(conn, "strategy_runs", [
+        "run_id", "strategy_id", "strategy_version", "trade_date", "trigger", "status",
+    ], [
+        ("run_stale", strategy_id, 1, TARGET, "manual", "running"),
+    ])
+    tool_response = LlmResponse(
+        content="",
+        tool_calls=[ToolCall(id="call_1", name="get_market_state", arguments_json="{}")],
+    )
+    llm = FakeLlm([tool_response])
+    result = run_strategy(conn, store, llm, strategy_id, TARGET, max_tool_rounds=1)
+    assert result["ok"] is False
+    assert "max_tool_rounds" in result["error"]
+    stale = fetch(conn, "SELECT * FROM strategy_runs WHERE run_id = 'run_stale'")[0]
+    assert stale["status"] == "failed"
+    assert stale["error"] == "stale running run cleaned"
+    run = fetch(conn, "SELECT * FROM strategy_runs WHERE run_id = ?", [result["run_id"]])[0]
+    assert run["status"] == "failed"
+
+
 def test_run_strategy_tool_loop_and_unique_run_ids(conn, store):
     strategy_id = make_strategy(conn, store)
     tool_response = LlmResponse(

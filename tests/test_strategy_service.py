@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from market_monitor.llm.client import LlmResponse, ToolCall
+from market_monitor.llm.client import LlmError, LlmResponse, ToolCall
 from market_monitor.store.repo import replace_rows
 from market_monitor.store.schema import init_db
 from market_monitor.strategies.service import (
@@ -142,6 +142,15 @@ def test_send_chat_message_unknown_strategy_raises(conn, store):
         send_chat_message(conn, store, llm, "stg_missing", "你好")
 
 
+def test_send_chat_message_llm_error_leaves_no_user_entry(conn, store):
+    record = create_strategy(conn, store, "行业趋势")
+    strategy_id = record["strategy_id"]
+    llm = ScriptedLlm([LlmError("模型超时")])
+    with pytest.raises(LlmError):
+        send_chat_message(conn, store, llm, strategy_id, "现在市场怎么样？")
+    assert store.read_session(strategy_id) == []
+
+
 def test_send_chat_message_rejects_unknown_status(conn, store):
     record = create_strategy(conn, store, "行业趋势")
     conn.execute("UPDATE strategies SET status = 'archived' WHERE strategy_id = ?", [record["strategy_id"]])
@@ -219,3 +228,15 @@ def test_confirm_strategy_rejects_invalid_definition(conn, store):
 def test_confirm_strategy_unknown_strategy_raises(conn, store):
     with pytest.raises(StrategyNotFound):
         confirm_strategy(conn, store, "stg_missing", {"goal": "x"})
+
+
+def test_confirm_strategy_rejects_invalid_schedule(conn, store):
+    record = create_strategy(conn, store, "行业趋势")
+    strategy_id = record["strategy_id"]
+    for bad in ({"cron": "25:00"}, {"cron": "bad"}, {"cron": 123}):
+        with pytest.raises(ValueError):
+            confirm_strategy(conn, store, strategy_id, {"goal": "x"}, schedule=bad)
+    row = get_strategy(conn, strategy_id)
+    assert row["status"] == "draft"
+    assert row["version"] == 0
+    assert store.read_session(strategy_id) == []

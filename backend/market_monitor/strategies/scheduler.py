@@ -67,10 +67,16 @@ def register_strategy_jobs(
                 pass
         if job_func is None:
             def job(sid: str = strategy_id) -> None:
-                run_strategy(
-                    conn, store, llm_client_factory(), sid, date.today(),
-                    trigger="scheduled",
-                )
+                client = llm_client_factory()
+                try:
+                    run_strategy(
+                        conn, store, client, sid, date.today(),
+                        trigger="scheduled",
+                    )
+                finally:
+                    close = getattr(client, "close", None)
+                    if callable(close):
+                        close()
         else:
             def job(sid: str = strategy_id) -> None:
                 job_func(sid)

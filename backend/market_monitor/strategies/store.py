@@ -56,8 +56,14 @@ class StrategyFileStore:
             return []
         entries: list[dict] = []
         for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                entries.append(json.loads(line))
+            if not line.strip():
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict):
+                entries.append(entry)
         if limit is not None:
             if limit <= 0:
                 return []

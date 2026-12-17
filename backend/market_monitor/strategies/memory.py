@@ -50,6 +50,20 @@ def _memory_block(memory: dict) -> str:
     return "## 策略记忆\n" + "\n".join(lines)
 
 
+def _recent_entries(entries: list[dict]) -> list[dict]:
+    start = 0
+    for entry in entries:
+        if (
+            isinstance(entry, dict)
+            and entry.get("type") == "compression"
+            and isinstance(entry.get("covers_until"), int)
+            and not isinstance(entry.get("covers_until"), bool)
+        ):
+            start = entry["covers_until"]
+    recent = [entry for entry in entries[start:] if entry.get("type") != "compression"]
+    return recent
+
+
 def build_context(
     store: StrategyFileStore,
     strategy_id: str,
@@ -58,7 +72,7 @@ def build_context(
 ) -> dict:
     definition = store.load_strategy_definition(strategy_id)
     memory = store.load_memory(strategy_id)
-    entries = store.read_session(strategy_id)
+    entries = _recent_entries(store.read_session(strategy_id))
     chat_entries = [
         entry for entry in entries
         if entry.get("role") in ("user", "assistant") and isinstance(entry.get("content"), str)
@@ -122,11 +136,12 @@ def maybe_compress(
     llm_client,
     threshold_chars: int = 12000,
 ) -> bool:
-    entries = store.read_session(strategy_id)
-    total_chars = sum(len(json.dumps(entry, ensure_ascii=False)) for entry in entries)
+    all_entries = store.read_session(strategy_id)
+    recent = _recent_entries(all_entries)
+    total_chars = sum(len(json.dumps(entry, ensure_ascii=False)) for entry in recent)
     if total_chars <= threshold_chars:
         return False
-    transcript = "\n".join(json.dumps(entry, ensure_ascii=False) for entry in entries)
+    transcript = "\n".join(json.dumps(entry, ensure_ascii=False) for entry in recent)
     messages = [
         {"role": "system", "content": COMPRESSION_PROMPT},
         {"role": "user", "content": transcript},
@@ -134,6 +149,8 @@ def maybe_compress(
     try:
         response = llm_client.chat(messages)
     except (LlmError, ValueError):
+        return False
+    except Exception:
         return False
     payload = _parse_json_object(getattr(response, "content", "") or "")
     if not payload:
@@ -153,7 +170,7 @@ def maybe_compress(
     store.save_memory(strategy_id, memory)
     store.append_session(strategy_id, {
         "type": "compression",
-        "covers_until": len(entries),
+        "covers_until": len(all_entries),
         "summary": summary,
     })
     return True

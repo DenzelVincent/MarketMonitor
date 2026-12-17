@@ -9,7 +9,7 @@ import duckdb
 
 from market_monitor.llm.tools import TOOL_SCHEMAS, execute_tool
 from market_monitor.store.repo import replace_rows
-from market_monitor.strategies.memory import build_context
+from market_monitor.strategies.memory import build_context, maybe_compress
 from market_monitor.strategies.output import (
     OutputValidationError,
     extract_json,
@@ -137,7 +137,7 @@ def _run_tool_loop(
                 "name": call.name,
                 "content": json.dumps(result, ensure_ascii=False),
             })
-    return ""
+    raise RuntimeError("strategy tool loop exceeded max_tool_rounds")
 
 
 def _mark_failed(
@@ -190,6 +190,11 @@ def run_strategy(
     if definition_doc is None:
         raise ValueError(f"策略定义不存在: {strategy_id}")
     strategy_version = int(definition_doc.get("version") or strategy.get("version") or 0)
+    conn.execute(
+        "UPDATE strategy_runs SET status = 'failed', error = 'stale running run cleaned' "
+        "WHERE strategy_id = ? AND status = 'running'",
+        [strategy_id],
+    )
 
     run_id = "run_" + uuid.uuid4().hex[:12]
     started_at = datetime.now()
@@ -289,6 +294,10 @@ def run_strategy(
         })
         memory["recent_runs"] = recent_runs[-10:]
         store.save_memory(strategy_id, memory)
+        try:
+            maybe_compress(store, strategy_id, llm_client)
+        except Exception:
+            pass
         return {
             "run_id": run_id,
             "ok": True,

@@ -44,6 +44,17 @@ def test_read_missing_session_returns_empty(tmp_path):
     assert store.read_session(STRATEGY_ID) == []
 
 
+def test_read_session_skips_corrupt_lines(tmp_path):
+    store = make_store(tmp_path)
+    store.append_session(STRATEGY_ID, {"role": "user", "content": "第一条"})
+    path = store.strategy_dir(STRATEGY_ID) / "session.jsonl"
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write("{corrupt json\n")
+    store.append_session(STRATEGY_ID, {"role": "assistant", "content": "第二条"})
+    entries = store.read_session(STRATEGY_ID)
+    assert [e["content"] for e in entries] == ["第一条", "第二条"]
+
+
 def test_strategy_definition_versioning_and_history(tmp_path):
     store = make_store(tmp_path)
     assert store.load_strategy_definition(STRATEGY_ID) is None
@@ -271,3 +282,31 @@ def test_maybe_compress_accepts_fenced_json(tmp_path):
     fake = FakeLlm(content=fenced)
     assert maybe_compress(store, STRATEGY_ID, fake, threshold_chars=100) is True
     assert store.load_memory(STRATEGY_ID)["memory_summary"] == "围栏摘要"
+
+
+def test_build_context_after_compression_only_uses_recent_entries(tmp_path):
+    store = make_store(tmp_path)
+    store.append_session(STRATEGY_ID, {"role": "user", "content": "旧问题"})
+    store.append_session(STRATEGY_ID, {"role": "assistant", "content": "旧回复"})
+    covers_until = len(store.read_session(STRATEGY_ID))
+    store.append_session(STRATEGY_ID, {
+        "type": "compression",
+        "covers_until": covers_until,
+        "summary": "旧对话摘要",
+    })
+    store.append_session(STRATEGY_ID, {"role": "user", "content": "新问题"})
+    store.append_session(STRATEGY_ID, {"role": "assistant", "content": "新回复"})
+    context = build_context(store, STRATEGY_ID, chat_turns=10)
+    assert [m["content"] for m in context["session_messages"]] == ["新问题", "新回复"]
+
+
+def test_maybe_compress_threshold_resets_after_compression(tmp_path):
+    store = make_store(tmp_path)
+    for i in range(5):
+        store.append_session(STRATEGY_ID, {"role": "user", "content": "长" * 100})
+    fake = FakeLlm(content=json.dumps({"memory_summary": "摘要"}))
+    assert maybe_compress(store, STRATEGY_ID, fake, threshold_chars=100) is True
+    calls = len(fake.calls)
+    store.append_session(STRATEGY_ID, {"role": "user", "content": "短消息"})
+    assert maybe_compress(store, STRATEGY_ID, fake, threshold_chars=100) is False
+    assert len(fake.calls) == calls

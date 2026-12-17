@@ -142,12 +142,32 @@ def test_register_strategy_jobs_is_idempotent(env):
 
 def test_register_strategy_jobs_rejects_invalid_cron(env):
     conn, store = env
-    strategy_id = make_confirmed(conn, store, schedule={"cron": "bad"})
+    strategy_id = make_confirmed(conn, store, schedule={"cron": "15:45"})
+    conn.execute(
+        "UPDATE strategies SET schedule_json = ? WHERE strategy_id = ?",
+        ['{"cron": "bad"}', strategy_id],
+    )
     fake_scheduler = FakeScheduler()
     with pytest.raises(ValueError):
         register_strategy_jobs(fake_scheduler, conn, store, lambda: None, job_func=lambda sid: None)
     assert fake_scheduler.jobs == {}
     assert strategy_id
+
+
+def test_register_strategy_jobs_closes_client(env, monkeypatch):
+    conn, store = env
+    strategy_id = make_confirmed(conn, store, schedule={"cron": "15:45"})
+    fake_scheduler = FakeScheduler()
+    closed = []
+
+    class Client:
+        def close(self):
+            closed.append(True)
+
+    monkeypatch.setattr(scheduler_module, "run_strategy", lambda *a, **k: {"ok": True})
+    register_strategy_jobs(fake_scheduler, conn, store, Client)
+    fake_scheduler.jobs[f"strategy:{strategy_id}"]["func"]()
+    assert closed == [True]
 
 
 def script_env():
