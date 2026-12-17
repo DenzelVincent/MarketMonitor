@@ -9,6 +9,7 @@ EXPECTED_TABLES = {
     "sector_catalog", "sector_constituents", "index_bars", "etf_snapshots", "etf_bars",
     "limit_up_pool", "limit_down_pool", "limit_break_pool", "limit_up_ladder",
     "dragon_tiger", "hot_rank", "hot_rank_history",
+    "strategies", "strategy_runs", "strategy_candidates", "strategy_reports", "llm_calls",
 }
 
 

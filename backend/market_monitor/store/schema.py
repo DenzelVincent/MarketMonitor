@@ -143,6 +143,31 @@ DDL_STATEMENTS = [
         median_pct_chg DOUBLE, sentiment_score DOUBLE, sentiment_label VARCHAR,
         raw_json VARCHAR
     )""",
+    """CREATE TABLE IF NOT EXISTS strategies (
+        strategy_id VARCHAR PRIMARY KEY, name VARCHAR, status VARCHAR, version INTEGER,
+        schedule_json VARCHAR, file_path VARCHAR, created_at TIMESTAMP, confirmed_at TIMESTAMP
+    )""",
+    """CREATE TABLE IF NOT EXISTS strategy_runs (
+        run_id VARCHAR PRIMARY KEY, strategy_id VARCHAR, strategy_version INTEGER,
+        trade_date DATE, trigger VARCHAR, status VARCHAR, started_at TIMESTAMP,
+        finished_at TIMESTAMP, model VARCHAR, call_count INTEGER,
+        prompt_tokens INTEGER, completion_tokens INTEGER, summary VARCHAR, error VARCHAR
+    )""",
+    """CREATE TABLE IF NOT EXISTS strategy_candidates (
+        candidate_id VARCHAR PRIMARY KEY, strategy_id VARCHAR, run_id VARCHAR,
+        strategy_version INTEGER, trade_date DATE, target_type VARCHAR, code VARCHAR,
+        name VARCHAR, grade VARCHAR, reason VARCHAR, evidence_json VARCHAR
+    )""",
+    """CREATE TABLE IF NOT EXISTS strategy_reports (
+        report_id VARCHAR PRIMARY KEY, strategy_id VARCHAR, run_id VARCHAR,
+        trade_date DATE, report_time TIMESTAMP, summary VARCHAR,
+        changes_json VARCHAR, risks VARCHAR, raw_json VARCHAR
+    )""",
+    """CREATE TABLE IF NOT EXISTS llm_calls (
+        call_id VARCHAR PRIMARY KEY, strategy_id VARCHAR, run_id VARCHAR, model VARCHAR,
+        prompt_tokens INTEGER, completion_tokens INTEGER, latency_ms INTEGER,
+        status VARCHAR, request_id VARCHAR, created_at TIMESTAMP
+    )""",
 ]
 
 

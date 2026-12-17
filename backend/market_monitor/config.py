@@ -23,6 +23,11 @@ class Settings:
     request_timeout_seconds: float
     request_interval_seconds: float
     max_retries: int
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_timeout_seconds: float = 60.0
+    llm_max_retries: int = 2
 
 
 def load_settings(
@@ -63,4 +68,7 @@ def load_settings(
         request_timeout_seconds=float(api.get("timeout_seconds", 20)),
         request_interval_seconds=float(api.get("interval_seconds", 0.2)),
         max_retries=int(api.get("max_retries", 3)),
+        llm_base_url=str(env_map.get("LLM_API_BASE", "")).strip(),
+        llm_api_key=str(env_map.get("LLM_API_KEY", "")).strip(),
+        llm_model=str(env_map.get("LLM_MODEL", "")).strip(),
     )

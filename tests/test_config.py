@@ -58,6 +58,29 @@ def test_load_settings_missing_settings_file_raises(tmp_path):
         load_settings(tmp_path, env={"TEST_API_KEY": "secret"})
 
 
+def test_load_settings_llm_defaults_when_missing(tmp_path):
+    cfg = write_settings(tmp_path)
+    settings = load_settings(cfg, env={"TEST_API_KEY": "secret"})
+    assert settings.llm_base_url == ""
+    assert settings.llm_api_key == ""
+    assert settings.llm_model == ""
+    assert settings.llm_timeout_seconds == 60.0
+    assert settings.llm_max_retries == 2
+
+
+def test_load_settings_reads_llm_env(tmp_path):
+    cfg = write_settings(tmp_path)
+    settings = load_settings(cfg, env={
+        "TEST_API_KEY": "secret",
+        "LLM_API_BASE": "http://127.0.0.1:3000/v1",
+        "LLM_API_KEY": "llm-secret",
+        "LLM_MODEL": "fake-model",
+    })
+    assert settings.llm_base_url == "http://127.0.0.1:3000/v1"
+    assert settings.llm_api_key == "llm-secret"
+    assert settings.llm_model == "fake-model"
+
+
 def test_load_settings_null_api_section_raises_missing_key(tmp_path):
     (tmp_path / "settings.yaml").write_text(
         "api:\n"
