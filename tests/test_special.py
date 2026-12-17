@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 from market_monitor.datasource.sync import SyncContext
 from market_monitor.store.schema import init_db
@@ -96,4 +96,73 @@ def test_sync_dragon_tiger_and_hot_lists(tmp_path):
     assert conn.execute("SELECT count(*) FROM dragon_tiger").fetchone()[0] == 2
     assert conn.execute("SELECT change_pct FROM dragon_tiger LIMIT 1").fetchone()[0] == 9.99
     assert conn.execute("SELECT count(*) FROM hot_rank").fetchone()[0] == 4
+    conn.close()
+
+
+def test_sync_hot_lists_normalizes_timezone(tmp_path):
+    conn = init_db(tmp_path / "market.duckdb")
+
+    def responder(path, params):
+        return {"item": [{
+            "thscode": "603822.SH", "name": "嘉澳环保", "rank": 1,
+            "heat": "1941909", "rank_change": 7, "rank_trend": "up",
+        }, "bad-item", None]}
+
+    ctx = SyncContext(conn=conn, client=FakeClient(responder), settings=None)
+    captured_at = datetime(2026, 12, 16, 2, 0, tzinfo=timezone.utc)
+    assert sync_hot_lists(ctx, captured_at) == 4
+    rows = conn.execute("SELECT DISTINCT captured_at FROM hot_rank").fetchall()
+    assert [row[0] for row in rows] == [datetime(2026, 12, 16, 10, 0)]
+    conn.close()
+
+
+def test_sync_special_skips_malformed_items(tmp_path):
+    conn = init_db(tmp_path / "market.duckdb")
+
+    def responder(path, params):
+        if path == "/api/a-share/special-data/limit-up-pool":
+            return {"pagination": {"pages": "oops"}, "item": [
+                "not-a-dict",
+                {"thscode": "603986.SH", "name": "兆易创新"},
+                {"name": "无代码"},
+            ]}
+        if path == "/api/a-share/special-data/limit-down-pool":
+            return {"pagination": {"pages": None}, "item": [None, {"thscode": "000001.SZ", "name": "示例"}]}
+        if path == "/api/a-share/special-data/limit-break-pool":
+            return ["not-a-dict"]
+        if path == "/api/a-share/special-data/limit-up-ladder":
+            return {"item": [
+                "not-a-dict",
+                {"date": None, "boards": {"two_board": [{"thscode": "603986.SH"}]}},
+                {"date": "20261216", "boards": "not-a-dict"},
+                {"date": "20261216", "boards": {"two_board": "not-a-list", "three_board": [
+                    "not-a-dict",
+                    {"name": "无代码"},
+                    {"thscode": "000002.SZ", "name": "示例二", "board_num": 3},
+                ]}},
+            ]}
+        if path == "/api/a-share/special-data/dragon-tiger-list":
+            return {"stock_items": [
+                "not-a-dict",
+                {"name": "缺代码", "change": 0.05},
+                {"thscode": "002407.SZ", "name": "多氟多", "change": "not-a-number", "range_days": 1},
+                {"thscode": "000001.SZ", "name": "示例", "change": None, "range_days": 1},
+            ]}
+        raise AssertionError(path)
+
+    ctx = SyncContext(conn=conn, client=FakeClient(responder), settings=None)
+    day = date(2026, 12, 16)
+    assert sync_limit_up_pool(ctx, day) == 1
+    assert sync_limit_down_pool(ctx, day) == 1
+    assert sync_limit_break_pool(ctx, day) == 0
+    assert sync_limit_up_ladder(ctx) == 1
+    assert conn.execute("SELECT thscode FROM limit_up_ladder").fetchall() == [("000002.SZ",)]
+    assert sync_dragon_tiger(ctx, day) == 4
+    changes = conn.execute(
+        "SELECT thscode, change_pct FROM dragon_tiger ORDER BY board_type, thscode"
+    ).fetchall()
+    assert changes == [
+        ("000001.SZ", None), ("002407.SZ", None),
+        ("000001.SZ", None), ("002407.SZ", None),
+    ]
     conn.close()
