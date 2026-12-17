@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping
+
+import yaml
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class Settings:
+    api_base_url: str
+    api_key: str
+    api_key_env: str
+    db_path: Path
+    strategies_dir: Path
+    timezone: str
+    request_timeout_seconds: float
+    request_interval_seconds: float
+    max_retries: int
+
+
+def load_settings(
+    config_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Settings:
+    if config_dir is None:
+        config_dir = Path(os.environ.get("MARKET_MONITOR_CONFIG_DIR", "config"))
+    env_map = os.environ if env is None else env
+    settings_file = Path(config_dir) / "settings.yaml"
+    raw = yaml.safe_load(settings_file.read_text(encoding="utf-8")) or {}
+    api = raw.get("api", {})
+    storage = raw.get("storage", {})
+    key_env = str(api.get("key_env", "HITHINK_FINANCE_API_KEY"))
+    api_key = str(env_map.get(key_env, "")).strip()
+    if not api_key:
+        raise ConfigError(f"missing API key environment variable: {key_env}")
+    return Settings(
+        api_base_url=str(api.get("base_url", "https://fuyao.aicubes.cn")).rstrip("/"),
+        api_key=api_key,
+        api_key_env=key_env,
+        db_path=Path(storage.get("db_path", "/data/market.duckdb")),
+        strategies_dir=Path(storage.get("strategies_dir", "/data/strategies")),
+        timezone=str(raw.get("timezone", "Asia/Shanghai")),
+        request_timeout_seconds=float(api.get("timeout_seconds", 20)),
+        request_interval_seconds=float(api.get("interval_seconds", 0.2)),
+        max_retries=int(api.get("max_retries", 3)),
+    )

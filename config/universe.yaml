@@ -1,0 +1,5 @@
+boards: ["main", "chinext"]
+exclude_st: true
+min_listing_days: 60
+min_avg_turnover_20d: 100000000
+max_gain_20d: 0.8

@@ -1,0 +1,39 @@
+from pathlib import Path
+
+import pytest
+
+from market_monitor.config import ConfigError, load_settings
+
+
+def write_settings(tmp_path: Path) -> Path:
+    (tmp_path / "settings.yaml").write_text(
+        "api:\n"
+        "  base_url: 'https://example.test'\n"
+        "  key_env: 'TEST_API_KEY'\n"
+        "  timeout_seconds: 10\n"
+        "  interval_seconds: 0.5\n"
+        "  max_retries: 2\n"
+        "storage:\n"
+        "  db_path: '/tmp/market.duckdb'\n"
+        "  strategies_dir: '/tmp/strategies'\n"
+        "timezone: 'Asia/Shanghai'\n",
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+def test_load_settings_from_yaml_and_env(tmp_path):
+    cfg = write_settings(tmp_path)
+    settings = load_settings(cfg, env={"TEST_API_KEY": "secret"})
+    assert settings.api_base_url == "https://example.test"
+    assert settings.api_key == "secret"
+    assert settings.request_timeout_seconds == 10.0
+    assert settings.request_interval_seconds == 0.5
+    assert settings.max_retries == 2
+    assert str(settings.db_path).endswith("market.duckdb")
+
+
+def test_load_settings_missing_key_raises(tmp_path):
+    cfg = write_settings(tmp_path)
+    with pytest.raises(ConfigError):
+        load_settings(cfg, env={})

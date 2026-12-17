@@ -1,0 +1,10 @@
+api:
+  base_url: "https://fuyao.aicubes.cn"
+  key_env: "HITHINK_FINANCE_API_KEY"
+  timeout_seconds: 20
+  interval_seconds: 0.2
+  max_retries: 3
+storage:
+  db_path: "/data/market.duckdb"
+  strategies_dir: "/data/strategies"
+timezone: "Asia/Shanghai"
