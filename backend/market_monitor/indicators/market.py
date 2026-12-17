@@ -94,6 +94,15 @@ def compute_market_state(
     cfg: IndicatorConfig | None = None,
 ) -> int:
     cfg = cfg or IndicatorConfig()
+    source_tables = (
+        "daily_bars", "index_bars", "limit_up_pool", "limit_down_pool",
+        "limit_break_pool", "limit_up_ladder", "stock_metrics_daily",
+    )
+    if not any(
+        conn.execute(f"SELECT COUNT(*) FROM {table} WHERE trade_date = ?", [trade_date]).fetchone()[0]
+        for table in source_tables
+    ):
+        return 0
     codes = sorted({
         cfg.benchmark_index, cfg.small_index, cfg.large_index,
         cfg.growth_index, cfg.value_index,
@@ -192,4 +201,5 @@ def compute_market_state(
         "raw_json": json.dumps(raw, ensure_ascii=False, separators=(",", ":")),
     }
     rows = [tuple(values[column] for column in COLUMNS)]
+    conn.execute("DELETE FROM market_state_daily WHERE trade_date = ?", [trade_date])
     return replace_rows(conn, "market_state_daily", COLUMNS, rows)

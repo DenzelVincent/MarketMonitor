@@ -48,6 +48,9 @@ def compute_leader_pool(
             [trade_date],
         ).fetchall()
     }
+    conn.execute("DELETE FROM leader_pool WHERE trade_date = ?", [trade_date])
+    if not metrics:
+        return 0
     rows = []
     for sector_code, codes in sorted(constituents.items()):
         members = [(code, metrics[code]) for code in codes if code in metrics]

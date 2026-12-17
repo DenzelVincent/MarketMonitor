@@ -206,4 +206,5 @@ def compute_sector_metrics(
         rows.append(tuple(
             trade_date if column == "trade_date" else record[column] for column in COLUMNS
         ))
+    conn.execute("DELETE FROM sector_metrics_daily WHERE trade_date = ?", [trade_date])
     return replace_rows(conn, "sector_metrics_daily", COLUMNS, rows)

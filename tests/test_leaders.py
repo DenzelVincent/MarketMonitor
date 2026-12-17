@@ -68,3 +68,19 @@ def test_leader_pool_idempotent_and_limit_override(tmp_path):
     assert compute_leader_pool(conn, TARGET, cfg) == 4
     assert conn.execute("SELECT COUNT(*) FROM leader_pool").fetchone()[0] == 4
     conn.close()
+
+
+def test_leader_pool_recompute_removes_stale_rows(tmp_path):
+    from market_monitor.indicators.config import IndicatorConfig
+
+    conn = init_db(tmp_path / "market.duckdb")
+    seed_leaders(conn)
+    assert compute_leader_pool(conn, TARGET) == 6
+    assert compute_leader_pool(conn, TARGET, IndicatorConfig(leaders_per_sector=1)) == 2
+    rows = conn.execute(
+        "SELECT sector_code, COUNT(*) FROM leader_pool WHERE trade_date = ? "
+        "GROUP BY sector_code ORDER BY sector_code",
+        [TARGET],
+    ).fetchall()
+    assert rows == [("881101.SH", 1), ("881201.SH", 1)]
+    conn.close()

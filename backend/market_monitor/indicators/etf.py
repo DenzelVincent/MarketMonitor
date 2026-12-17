@@ -87,4 +87,5 @@ def compute_etf_metrics(
             volume_multiple(volumes, idx, 20),
             bars[idx][3],
         ))
+    conn.execute("DELETE FROM etf_metrics_daily WHERE trade_date = ?", [trade_date])
     return replace_rows(conn, "etf_metrics_daily", COLUMNS, rows)

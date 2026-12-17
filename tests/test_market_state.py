@@ -169,3 +169,10 @@ def test_market_state_style_labels_empty_and_range(tmp_path):
     assert state["hs300_above_ma20"] is True
     assert state["hs300_above_ma60"] is False
     conn.close()
+
+
+def test_market_state_empty_database_returns_zero_without_row(tmp_path):
+    conn = init_db(tmp_path / "market.duckdb")
+    assert compute_market_state(conn, day(64)) == 0
+    assert conn.execute("SELECT COUNT(*) FROM market_state_daily").fetchone()[0] == 0
+    conn.close()

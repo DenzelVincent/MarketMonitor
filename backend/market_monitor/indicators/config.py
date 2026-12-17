@@ -25,16 +25,37 @@ class IndicatorConfig:
 def _as_int_tuple(value: object, default: tuple[int, ...]) -> tuple[int, ...]:
     if not isinstance(value, (list, tuple)) or not value:
         return default
+    parsed: list[int] = []
+    for item in value:
+        if item is None or isinstance(item, bool):
+            continue
+        try:
+            parsed.append(int(item))
+        except (TypeError, ValueError):
+            continue
+    return tuple(parsed) if parsed else default
+
+
+def _as_int(value: object, default: int) -> int:
+    if value is None or isinstance(value, bool):
+        return default
     try:
-        return tuple(int(item) for item in value)
+        return int(value)
     except (TypeError, ValueError):
         return default
+
+
+def _as_str(value: object, default: str) -> str:
+    if value is None:
+        return default
+    return str(value)
 
 
 def _as_str_tuple(value: object, default: tuple[str, ...]) -> tuple[str, ...]:
     if not isinstance(value, (list, tuple)) or not value:
         return default
-    return tuple(str(item) for item in value)
+    items = tuple(str(item) for item in value if item is not None)
+    return items if items else default
 
 
 def load_indicator_config(config_dir: Path | None = None) -> IndicatorConfig:
@@ -56,11 +77,11 @@ def load_indicator_config(config_dir: Path | None = None) -> IndicatorConfig:
         return_days=_as_int_tuple(windows.get("return_days"), defaults.return_days),
         ma_days=_as_int_tuple(windows.get("ma_days"), defaults.ma_days),
         volume_days=_as_int_tuple(windows.get("volume_days"), defaults.volume_days),
-        benchmark_index=str(raw.get("benchmark_index", defaults.benchmark_index)),
+        benchmark_index=_as_str(raw.get("benchmark_index"), defaults.benchmark_index),
         broad_indices=_as_str_tuple(raw.get("broad_indices"), defaults.broad_indices),
-        small_index=str(raw.get("small_index", defaults.small_index)),
-        large_index=str(raw.get("large_index", defaults.large_index)),
-        growth_index=str(raw.get("growth_index", defaults.growth_index)),
-        value_index=str(raw.get("value_index", defaults.value_index)),
-        leaders_per_sector=int(raw.get("leaders_per_sector", defaults.leaders_per_sector)),
+        small_index=_as_str(raw.get("small_index"), defaults.small_index),
+        large_index=_as_str(raw.get("large_index"), defaults.large_index),
+        growth_index=_as_str(raw.get("growth_index"), defaults.growth_index),
+        value_index=_as_str(raw.get("value_index"), defaults.value_index),
+        leaders_per_sector=_as_int(raw.get("leaders_per_sector"), defaults.leaders_per_sector),
     )

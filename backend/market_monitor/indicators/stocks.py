@@ -73,4 +73,5 @@ def compute_stock_metrics(
             bool(is_st) if is_st is not None else False,
             board,
         ))
+    conn.execute("DELETE FROM stock_metrics_daily WHERE trade_date = ?", [trade_date])
     return replace_rows(conn, "stock_metrics_daily", COLUMNS, rows)
