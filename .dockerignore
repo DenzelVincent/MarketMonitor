@@ -1,0 +1,9 @@
+.git
+.idea
+.env
+data
+docs
+tests
+__pycache__
+.pytest_cache
+*.egg-info

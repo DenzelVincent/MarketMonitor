@@ -1,10 +1,13 @@
 services:
   market-monitor:
     build: .
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       TZ: Asia/Shanghai
       MARKET_MONITOR_CONFIG_DIR: /app/config
+      HITHINK_FINANCE_API_KEY: ${HITHINK_FINANCE_API_KEY:-}
     ports:
       - "8000:8000"
     volumes:

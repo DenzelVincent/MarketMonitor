@@ -9,11 +9,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY pyproject.toml ./
-RUN pip install --no-cache-dir \
-    "duckdb>=1.1" "fastapi>=0.115" "httpx>=0.27" "apscheduler>=3.10" \
-    "pyyaml>=6.0" "tzdata>=2024.1" "uvicorn>=0.30"
-
 COPY backend ./backend
+RUN pip install --no-cache-dir .
 COPY config ./config
 COPY scripts ./scripts
 
